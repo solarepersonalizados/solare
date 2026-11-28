@@ -144,6 +144,18 @@ function Mensagem({ titulo, texto }) {
     </div>`;
 }
 
+function SemConexao() {
+  return html`
+    <div class="login-pagina">
+      <div class="login-cartao">
+        <img src="assets/logo.png" alt="Solare Personalizados" class="login-logo" />
+        <h2 class="msg-titulo">Servidor não respondeu</h2>
+        <p class="msg-texto">Verifique sua internet e tente de novo. Se continuar, avise o suporte.</p>
+        <button class="btn primario largo" onClick=${() => location.reload()}>Tentar novamente</button>
+      </div>
+    </div>`;
+}
+
 function AreaEmpresa({ perfil }) {
   const [rota, ir] = useRota();
   const dados = useDados(true);
@@ -167,14 +179,16 @@ function App() {
   const [estado, setEstado] = useState({ carregando: true, perfil: null });
 
   const atualizarPerfil = useCallback(async () => {
+    // se o servidor não responder em 15s, mostra aviso em vez de carregar para sempre
+    const limite = (p) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("TEMPO")), 15000))]);
     try {
-      const s = await db.getSession();
+      const s = await limite(db.getSession());
       if (!s) return setEstado({ carregando: false, perfil: null });
-      const perfil = await db.getPerfil();
+      const perfil = await limite(db.getPerfil());
       setEstado({ carregando: false, perfil });
     } catch (e) {
       console.error(e);
-      setEstado({ carregando: false, perfil: null, erro: e.message });
+      setEstado({ carregando: false, perfil: null, semConexao: true });
     }
   }, []);
 
@@ -183,9 +197,10 @@ function App() {
     return db.onAuthChange(() => atualizarPerfil());
   }, []);
 
-  const { carregando, perfil } = estado;
+  const { carregando, perfil, semConexao } = estado;
   let tela;
   if (carregando) tela = html`<div class="tela-cheia"><${Carregando} /></div>`;
+  else if (semConexao) tela = html`<${SemConexao} />`;
   else if (!perfil) tela = html`<${Login} />`;
   else if (perfil.role === "platform_admin") tela = html`<${AreaAdmin} perfil=${perfil} />`;
   else if (!perfil.role || !perfil.tenant_id) tela = html`<${Mensagem} titulo="Conta sem empresa" texto="Seu usuário ainda não está ligado a nenhuma empresa. Fale com o administrador." />`;

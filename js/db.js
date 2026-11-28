@@ -60,7 +60,10 @@ function criarSupabase() {
       return data.session;
     },
     onAuthChange(cb) {
-      const { data } = sb.auth.onAuthStateChange((_e, s) => cb(s));
+      // só reage a entrar/sair (evita buscar o perfil duas vezes ao abrir)
+      const { data } = sb.auth.onAuthStateChange((evento, s) => {
+        if (evento === "SIGNED_IN" || evento === "SIGNED_OUT" || evento === "USER_UPDATED") cb(s);
+      });
       return () => data.subscription.unsubscribe();
     },
     async entrar(email, senha) {
