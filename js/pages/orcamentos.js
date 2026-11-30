@@ -1,6 +1,6 @@
 import { html, useState, useMemo, useEffect, Fragment, Campo, Cabecalho, Vazio, Icone, InputMoeda, Carregando, toast, confirmar } from "../ui.js";
 import { db } from "../db.js";
-import { brl, nfmt, num, uid, hojeISO, dataBR, STATUS, FORMAS, calcularOrcamento, custoUnidade, totalItem, descricaoOrcamento } from "../util.js";
+import { brl, nfmt, num, uid, hojeISO, dataBR, STATUS, FORMAS, calcularOrcamento, custoUnidade, totalItem, moUnidade, moItem, precoUnidade, precoItem, descricaoOrcamento } from "../util.js";
 import { EditorComponentes } from "./itens.js";
 import { FormCliente } from "./clientes.js";
 
@@ -64,7 +64,7 @@ function ListaOrcamentos({ dados, ir }) {
 // =====================================================================
 function novoOrcamento(cfg) {
   return {
-    cliente_id: "", descricao: "", itens: [], mao_de_obra: "", forma_pagamento: "pix", parcelas: 1,
+    cliente_id: "", descricao: "", itens: [], extras: [], mao_de_obra: 0, forma_pagamento: "pix", parcelas: 1,
     taxa_cartao: cfg.taxa_cartao, sinal_percentual: cfg.sinal_percentual,
     sinal_pago: false, restante_pago: false, status: "orcamento", data_venda: null, data_entrega: "", observacoes: "",
   };
@@ -72,7 +72,7 @@ function novoOrcamento(cfg) {
 
 function itemDeProduto(p, insumos) {
   return {
-    id: uid(), produto_id: p.id, nome: p.nome, quantidade: 1,
+    id: uid(), produto_id: p.id, nome: p.nome, quantidade: 1, mao_de_obra_un: num(p.mao_de_obra),
     componentes: (p.componentes || []).map((c) => {
       const i = insumos.find((x) => x.id === c.insumo_id);
       return { insumo_id: c.insumo_id, nome: i?.nome || "Item removido", unidade: i?.unidade || "un", valor_unitario: num(i?.valor_unitario), qtd: c.qtd };
@@ -91,7 +91,16 @@ function EditorOrcamento({ dados, id, ir }) {
 }
 
 function Editor({ dados, inicial, ir }) {
-  const [o, setO] = useState(() => JSON.parse(JSON.stringify(inicial)));
+  const [o, setO] = useState(() => {
+    const x = JSON.parse(JSON.stringify(inicial));
+    // converte orçamentos antigos: o total de mão de obra vira uma "tarefa extra"
+    if (!Array.isArray(x.extras)) {
+      const semMoItens = !(x.itens || []).some((i) => i.mao_de_obra_un != null);
+      x.extras = semMoItens && num(x.mao_de_obra) > 0 ? [{ id: uid(), descricao: "Mão de obra", valor: num(x.mao_de_obra) }] : [];
+    }
+    x.itens = (x.itens || []).map((i) => ({ ...i, mao_de_obra_un: i.mao_de_obra_un ?? 0 }));
+    return x;
+  });
   const [salvando, setSalvando] = useState(false);
   const [novoCliente, setNovoCliente] = useState(false);
   const [alterado, setAlterado] = useState(false);
@@ -106,7 +115,7 @@ function Editor({ dados, inicial, ir }) {
   const removerItem = (idx) => mudar({ itens: o.itens.filter((_, i) => i !== idx) });
   const adicionarProduto = (pid) => {
     if (!pid) return;
-    if (pid === "avulso") return mudar({ itens: [...o.itens, { id: uid(), produto_id: null, nome: "Item avulso", quantidade: 1, componentes: [{ insumo_id: "", qtd: 1, valor_unitario: 0 }] }] });
+    if (pid === "avulso") return mudar({ itens: [...o.itens, { id: uid(), produto_id: null, nome: "Item avulso", quantidade: 1, mao_de_obra_un: 0, componentes: [{ insumo_id: "", qtd: 1, valor_unitario: 0 }] }] });
     const p = dados.produtos.find((x) => x.id === pid);
     if (p) mudar({ itens: [...o.itens, itemDeProduto(p, dados.insumos)] });
   };
@@ -119,7 +128,8 @@ function Editor({ dados, inicial, ir }) {
       ...final,
       cliente_id: final.cliente_id || null,
       data_entrega: final.data_entrega || null,
-      itens: final.itens.map((it) => ({ ...it, quantidade: num(it.quantidade), componentes: it.componentes.filter((x) => x.insumo_id).map((x) => ({ ...x, qtd: num(x.qtd), valor_unitario: num(x.valor_unitario) })) })),
+      extras: (final.extras || []).filter((e) => (e.descricao || "").trim() || num(e.valor)).map((e) => ({ ...e, descricao: (e.descricao || "").trim() || "Tarefa extra", valor: num(e.valor) })),
+      itens: final.itens.map((it) => ({ ...it, quantidade: num(it.quantidade), mao_de_obra_un: num(it.mao_de_obra_un), componentes: it.componentes.filter((x) => x.insumo_id).map((x) => ({ ...x, qtd: num(x.qtd), valor_unitario: num(x.valor_unitario) })) })),
       subtotal_itens: calc.subtotal_itens, mao_de_obra: calc.mao_de_obra, total: calc.total,
       parcelas: calc.parcelas, taxa_cartao: calc.taxa, sinal_percentual: calc.sinalPct,
       total_final: calc.total_final, sinal_valor: calc.sinal_valor,
@@ -137,9 +147,7 @@ function Editor({ dados, inicial, ir }) {
   }
 
   function aprovar() {
-    if (o.mao_de_obra === "" || o.mao_de_obra == null) {
-      if (!confirmar("O valor da mão de obra está em branco. Aprovar mesmo assim (mão de obra = R$ 0,00)?")) return;
-    }
+    if (c.mao_de_obra <= 0 && !confirmar("Este orçamento está sem mão de obra (R$ 0,00). Aprovar mesmo assim?")) return;
     salvar({ status: "aprovado", data_venda: o.data_venda || hojeISO() }, "Venda aprovada!");
   }
   const entregar = () => salvar({ status: "entregue", restante_pago: true, data_venda: o.data_venda || hojeISO() }, "Marcado como entregue.");
@@ -205,8 +213,12 @@ function Editor({ dados, inicial, ir }) {
                 <summary>Composição de 1 unidade · ${brl(custoUnidade(it))}</summary>
                 <${EditorComponentes} comPreco componentes=${it.componentes} insumos=${dados.insumos} onMudar=${(comp) => mudarItem(idx, { componentes: comp })} />
               </details>
+              <div class="item-mo">
+                <span>Mão de obra por unidade</span>
+                <${InputMoeda} valor=${it.mao_de_obra_un} onMudar=${(v) => mudarItem(idx, { mao_de_obra_un: v })} />
+              </div>
               <div class="item-conta">
-                ${brl(custoUnidade(it))} × ${nfmt(num(it.quantidade))} = <strong>${brl(totalItem(it))}</strong>
+                (${brl(custoUnidade(it))} materiais + ${brl(moUnidade(it))} mão de obra) × ${nfmt(num(it.quantidade))} = <strong>${brl(precoItem(it))}</strong>
               </div>
             </div>`)}
           <div class="add-item">
@@ -220,12 +232,20 @@ function Editor({ dados, inicial, ir }) {
 
         <!-- 3. MÃO DE OBRA -->
         <section class="bloco">
-          <h3><span class="passo">3</span> Mão de obra</h3>
-          <div class="grade-form">
-            <${Campo} rotulo="Valor da mão de obra desta venda" dica="Este valor é o seu lucro no relatório.">
-              <${InputMoeda} valor=${o.mao_de_obra} onMudar=${(v) => mudar({ mao_de_obra: v })} placeholder="Digite o valor" />
-            <//>
+          <h3><span class="passo">3</span> Mão de obra e tarefas extras</h3>
+          <div class="r-linha"><span>Mão de obra dos produtos (automático)</span><strong>${brl(c.mo_itens)}</strong></div>
+          <h4 class="secao-titulo">Tarefas extras</h4>
+          <div class="extras">
+            ${(o.extras || []).map((e, idx) => html`
+              <div class="extra-linha" key=${e.id || idx}>
+                <input placeholder="Ex.: Arte personalizada, urgência, entrega..." value=${e.descricao || ""}
+                  onChange=${(ev) => mudar({ extras: o.extras.map((x, i) => (i === idx ? { ...x, descricao: ev.target.value } : x)) })} />
+                <${InputMoeda} valor=${e.valor} onMudar=${(v) => mudar({ extras: o.extras.map((x, i) => (i === idx ? { ...x, valor: v } : x)) })} />
+                <button class="btn-icone" title="Remover" onClick=${() => mudar({ extras: o.extras.filter((_, i) => i !== idx) })}><${Icone} n="lixo" s=${18} /></button>
+              </div>`)}
+            <button class="btn pequeno" onClick=${() => mudar({ extras: [...(o.extras || []), { id: uid(), descricao: "", valor: "" }] })}><${Icone} n="mais" s=${16} /> Adicionar tarefa extra</button>
           </div>
+          <div class="total-linha"><span>Total de mão de obra (seu lucro)</span><strong>${brl(c.mao_de_obra)}</strong></div>
         </section>
 
         <!-- 4. PAGAMENTO -->
@@ -313,8 +333,8 @@ function ImpressaoOrcamento({ o, c, cliente }) {
       <table class="imp-tabela">
         <thead><tr><th>Item</th><th class="dir">Qtd</th><th class="dir">Valor un.</th><th class="dir">Total</th></tr></thead>
         <tbody>
-          ${o.itens.map((it) => html`<tr key=${it.id}><td>${it.nome}</td><td class="dir">${nfmt(num(it.quantidade))}</td><td class="dir">${brl(custoUnidade(it))}</td><td class="dir">${brl(totalItem(it))}</td></tr>`)}
-          <tr><td>Personalização / mão de obra</td><td class="dir">1</td><td class="dir">${brl(c.mao_de_obra)}</td><td class="dir">${brl(c.mao_de_obra)}</td></tr>
+          ${o.itens.map((it) => html`<tr key=${it.id}><td>${it.nome}</td><td class="dir">${nfmt(num(it.quantidade))}</td><td class="dir">${brl(precoUnidade(it))}</td><td class="dir">${brl(precoItem(it))}</td></tr>`)}
+          ${(o.extras || []).filter((e) => num(e.valor)).map((e, i) => html`<tr key=${"x" + i}><td>${e.descricao || "Tarefa extra"}</td><td class="dir">1</td><td class="dir">${brl(e.valor)}</td><td class="dir">${brl(e.valor)}</td></tr>`)}
         </tbody>
       </table>
       <div class="imp-totais">

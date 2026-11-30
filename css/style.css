@@ -402,3 +402,15 @@ select { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmln
 body { font-variant-numeric: lining-nums; }
 @media (max-width: 760px) { .kpi strong { font-size: 22px; } }
 .num-titulo { font-family: var(--sans); font-weight: 500; font-size: .82em; font-variant-numeric: lining-nums; }
+
+/* mão de obra por item e tarefas extras */
+.item-mo { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 12px; font-size: 13.5px; color: var(--suave); }
+.item-mo .input-moeda { width: 150px; }
+.extras { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; margin-bottom: 4px; }
+.extra-linha { display: grid; grid-template-columns: 1fr 160px 38px; gap: 8px; align-items: center; width: 100%; }
+.cp-mo { color: var(--marrom); margin-top: 2px; }
+@media (max-width: 760px) {
+  .extra-linha { grid-template-columns: 1fr 38px; }
+  .extra-linha input:first-child { grid-column: 1 / -1; }
+  .item-mo { justify-content: space-between; }
+}

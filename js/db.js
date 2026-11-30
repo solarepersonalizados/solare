@@ -170,8 +170,8 @@ function seed() {
 
   const comp = (i, qtd) => ({ insumo_id: i.id, nome: i.nome, unidade: i.unidade, valor_unitario: i.valor_unitario, qtd });
   const produtos = [
-    { id: uid(), tenant_id: "t1", nome: "Caixinha personalizada", descricao: "Caixinha para lembrancinha", componentes: [{ insumo_id: folha.id, qtd: 2 }, { insumo_id: lam.id, qtd: 1 }] },
-    { id: uid(), tenant_id: "t1", nome: "Caderno personalizado", descricao: "Caderno com capa personalizada", componentes: [{ insumo_id: enc.id, qtd: 1 }, { insumo_id: imp.id, qtd: 1 }] },
+    { id: uid(), tenant_id: "t1", nome: "Caixinha personalizada", descricao: "Caixinha para lembrancinha", mao_de_obra: 2, componentes: [{ insumo_id: folha.id, qtd: 2 }, { insumo_id: lam.id, qtd: 1 }] },
+    { id: uid(), tenant_id: "t1", nome: "Caderno personalizado", descricao: "Caderno com capa personalizada", mao_de_obra: 15, componentes: [{ insumo_id: enc.id, qtd: 1 }, { insumo_id: imp.id, qtd: 1 }] },
   ];
 
   const cli = (nome, telefone) => ({ id: uid(), tenant_id: "t1", nome, telefone, email: "", documento: "", endereco: "", observacoes: "", created_at: new Date().toISOString() });

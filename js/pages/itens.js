@@ -116,14 +116,14 @@ export function EditorComponentes({ componentes, insumos, onMudar, comPreco }) {
 }
 
 function FormProduto({ produto, insumos, onFechar }) {
-  const [f, setF] = useState({ nome: "", descricao: "", componentes: [{ insumo_id: "", qtd: 1 }], ...produto });
+  const [f, setF] = useState({ nome: "", descricao: "", mao_de_obra: "", componentes: [{ insumo_id: "", qtd: 1 }], ...produto });
   const [salvando, setSalvando] = useState(false);
 
   async function salvar() {
     if (!f.nome.trim()) return toast("Informe o nome do produto.", "erro");
     const componentes = f.componentes.filter((c) => c.insumo_id && num(c.qtd) > 0).map((c) => ({ insumo_id: c.insumo_id, qtd: num(c.qtd) }));
     setSalvando(true);
-    try { await db.salvar("produtos", { ...f, nome: f.nome.trim(), componentes }); toast("Produto salvo."); onFechar(); }
+    try { await db.salvar("produtos", { ...f, nome: f.nome.trim(), mao_de_obra: num(f.mao_de_obra), componentes }); toast("Produto salvo."); onFechar(); }
     catch (e) { toast(e.message, "erro"); }
     finally { setSalvando(false); }
   }
@@ -146,7 +146,15 @@ function FormProduto({ produto, insumos, onFechar }) {
       </div>
       <h4 class="secao-titulo">O que gasta para fazer 1 unidade</h4>
       <${EditorComponentes} componentes=${f.componentes} insumos=${insumos} onMudar=${(c) => setF({ ...f, componentes: c })} />
-      <div class="total-linha"><span>Custo de 1 unidade (preços atuais)</span><strong>${brl(custoProduto(f, insumos))}</strong></div>
+      <h4 class="secao-titulo">Mão de obra</h4>
+      <div class="grade-form">
+        <${Campo} rotulo="Mão de obra por unidade" dica="No orçamento é multiplicada pela quantidade e somada automaticamente.">
+          <${InputMoeda} valor=${f.mao_de_obra} onMudar=${(v) => setF({ ...f, mao_de_obra: v })} />
+        <//>
+      </div>
+      <div class="r-linha"><span>Materiais de 1 unidade (preços atuais)</span><span>${brl(custoProduto(f, insumos))}</span></div>
+      <div class="r-linha"><span>Mão de obra de 1 unidade</span><span>${brl(num(f.mao_de_obra))}</span></div>
+      <div class="total-linha"><span>Preço de 1 unidade</span><strong>${brl(custoProduto(f, insumos) + num(f.mao_de_obra))}</strong></div>
     <//>`;
 }
 
@@ -164,9 +172,12 @@ export function Produtos({ dados }) {
         <div class="cards">
           ${dados.produtos.map((p) => html`
             <button key=${p.id} class="card-produto" onClick=${() => setEditando(p)}>
-              <div class="cp-topo"><strong>${p.nome}</strong><span class="cp-preco">${brl(custoProduto(p, dados.insumos))}<small>/un</small></span></div>
+              <div class="cp-topo"><strong>${p.nome}</strong><span class="cp-preco">${brl(custoProduto(p, dados.insumos) + num(p.mao_de_obra))}<small>/un</small></span></div>
               ${p.descricao && html`<p class="cp-desc">${p.descricao}</p>`}
-              <ul>${(p.componentes || []).map((c, i) => html`<li key=${i}>${nfmt(c.qtd)}× ${nomeIns(c.insumo_id)}</li>`)}</ul>
+              <ul>
+                ${(p.componentes || []).map((c, i) => html`<li key=${i}>${nfmt(c.qtd)}× ${nomeIns(c.insumo_id)}</li>`)}
+                <li class="cp-mo">Mão de obra: ${brl(num(p.mao_de_obra))}/un</li>
+              </ul>
             </button>`)}
         </div>`}
     ${editando && html`<${FormProduto} produto=${editando} insumos=${dados.insumos} onFechar=${() => setEditando(null)} />`}`;

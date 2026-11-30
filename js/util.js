@@ -52,7 +52,14 @@ export const ehVenda = (o) => o.status === "aprovado" || o.status === "entregue"
 export const custoUnidade = (item) =>
   r2((item.componentes || []).reduce((s, c) => s + num(c.qtd) * num(c.valor_unitario), 0));
 
-export const totalItem = (item) => r2(custoUnidade(item) * num(item.quantidade));
+export const totalItem = (item) => r2(custoUnidade(item) * num(item.quantidade));          // só materiais
+export const moUnidade = (item) => r2(num(item.mao_de_obra_un));                              // mão de obra por unidade
+export const moItem = (item) => r2(moUnidade(item) * num(item.quantidade));
+export const precoUnidade = (item) => r2(custoUnidade(item) + moUnidade(item));               // materiais + mão de obra
+export const precoItem = (item) => r2(totalItem(item) + moItem(item));
+export const totalExtras = (o) => r2((Array.isArray(o.extras) ? o.extras : []).reduce((s, e) => s + num(e.valor), 0));
+// orçamentos antigos (antes da mão de obra por produto) guardavam só o total
+export const ehLegado = (o) => !Array.isArray(o.extras) && !(o.itens || []).some((i) => i.mao_de_obra_un != null);
 
 export function calcularOrcamento(o, cfg) {
   const taxa = num(o.taxa_cartao ?? cfg.taxa_cartao);
@@ -60,7 +67,9 @@ export function calcularOrcamento(o, cfg) {
   const maxParc = num(cfg.max_parcelas) || 12;
 
   const subtotal_itens = r2((o.itens || []).reduce((s, it) => s + totalItem(it), 0));
-  const mao_de_obra = r2(num(o.mao_de_obra));
+  const mo_itens = r2((o.itens || []).reduce((s, it) => s + moItem(it), 0));
+  const extras = totalExtras(o);
+  const mao_de_obra = ehLegado(o) ? r2(num(o.mao_de_obra)) : r2(mo_itens + extras);
   const total = r2(subtotal_itens + mao_de_obra);
   const total_cartao = r2(total * (1 + taxa / 100));
 
@@ -72,7 +81,7 @@ export function calcularOrcamento(o, cfg) {
   const restante = r2(total_final - sinal_valor);
 
   return {
-    subtotal_itens, mao_de_obra, total, total_cartao, total_final,
+    subtotal_itens, mo_itens, extras, mao_de_obra, total, total_cartao, total_final,
     parcelas, valor_parcela, sinal_valor, restante, taxa, sinalPct, maxParc,
   };
 }
